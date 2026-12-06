@@ -4,7 +4,9 @@ Code, analysis plan and paper source for
 
 > **Which gates matter? An empirical study of post-detection alert filtering for low-count business metrics**
 > M Awais Akram and Mohammad Sufiyan Aasim, Bahria University, 2026.
-> arXiv: *link added after submission*
+> Preprint: [doi:10.5281/zenodo.24883781](https://doi.org/10.5281/zenodo.24883781) (Zenodo). arXiv: pending.
+
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24883781.svg)](https://doi.org/10.5281/zenodo.24883781)
 
 Teams filter anomaly-detector alerts with simple rules ("gates"): a minimum-volume floor, a drop-only filter, an opposite-direction check and a cooldown. This repository measures which gates actually help when every detector threshold is **recalibrated to the same false-alert budget**. The study uses six detectors on 200 low-count and 50 high-volume daily sales series from the public M5 dataset, with planted faults, and adds a descriptive case study on Google's public GA4 sample.
 
@@ -72,7 +74,10 @@ Code: MIT (see `LICENSE`). Paper: CC BY 4.0. M5 data: CC BY 4.0, per its Zenodo 
 @misc{akram2026gates,
   title  = {Which gates matter? An empirical study of post-detection alert filtering for low-count business metrics},
   author = {Akram, M Awais and Aasim, Mohammad Sufiyan},
-  year   = {2026},
-  note   = {arXiv identifier to be added}
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.24883781},
+  url       = {https://doi.org/10.5281/zenodo.24883781},
+  note      = {Preprint}
 }
 ```
