@@ -1,0 +1,36 @@
+{
+  "plan": "analysis_plan.md v1.0",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "budgets": [
+    3.0,
+    1.0
+  ],
+  "magnitudes": {
+    "low_main": 3.0,
+    "high_main": 0.25
+  },
+  "series": {
+    "low_main": 200,
+    "low_pilot": 10,
+    "high_main": 50,
+    "high_pilot": 10
+  },
+  "runtime_s": 137,
+  "workers": 4,
+  "python": "3.14.3",
+  "numpy": "2.5.4",
+  "pandas": "3.0.5",
+  "scipy": "1.18.1",
+  "statsmodels": "0.15.0"
+}

@@ -1,0 +1,15 @@
+[    58s] low_main: clean pass done (200 series)
+[    72s] low_main: calibration done (144 thresholds)
+[    78s] low_main: test pass 25/200 series
+[    82s] low_main: test pass 50/200 series
+[    87s] low_main: test pass 75/200 series
+[    92s] low_main: test pass 100/200 series
+[    97s] low_main: test pass 125/200 series
+[   101s] low_main: test pass 150/200 series
+[   106s] low_main: test pass 175/200 series
+[   111s] low_main: test pass 200/200 series
+[   119s] high_main: clean pass done (50 series)
+[   123s] high_main: calibration done (144 thresholds)
+[   128s] high_main: test pass 25/50 series
+[   133s] high_main: test pass 50/50 series
+[   137s] done: 1,440,000 fault rows, 360,000 cell rows

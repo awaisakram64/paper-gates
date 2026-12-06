@@ -1,0 +1,225 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+\input{generated/numbers.tex}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\pp}{\,pp}
+
+\title{Which gates matter? An empirical study of post-detection alert filtering for low-count business metrics}
+\author{M Awais Akram\thanks{Corresponding author.}\\ \small Bahria University, Pakistan\\ \small\texttt{awaisakram64@gmail.com}
+\and Mohammad Sufiyan Aasim\\ \small Bahria University, Pakistan\\ \small\texttt{sufiyansufiyan584@gmail.com}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Anomaly detectors for daily business metrics are rarely deployed alone. Teams add post-detection rules, or \emph{gates}, such as a minimum-volume floor, a drop-only filter, an opposite-direction check and a cooldown, to cut alert noise. We ask which of these gates actually help.
+Comparing gates fairly is subtle: a gate only removes alerts, so at a fixed threshold it can never raise recall. We therefore recalibrate every detector threshold so that each gate configuration spends the same false-alert budget on clean data, and measure recall on planted faults.
+In a pre-registered study of 4 gates in 12 configurations, 6 detectors and \V{meta.nlow} low-count plus \V{meta.nhigh} high-volume daily sales series from the M5 dataset, only the cooldown gate raised recall by a meaningful margin at a budget of 3 false alerts per 100 monitor-days, by up to \V{pre.high.poisson.G4.B3.gain}\pp{} on high-volume series. The drop-only gate cost the most, between \V{range.dir.low.G2.B3.max} and \V{range.dir.low.G2.B3.min}\pp{} on low-count series when matching requires the alert direction to agree with the fault.
+The recalibration explains both effects. On low-count series, symmetric single-day detectors spend their entire budget on upward noise and almost never flag a drop (at most \V{h3.dir.none.sdmax}\% of downward faults), while a Poisson CUSUM detects \V{h3.dir.none.cusum.recall}\%.
+A case study on public GA4 data shows that thresholds calibrated on one dataset do not transfer to another.
+\end{abstract}
+
+% ======================================================================
+\section{Introduction}
+
+Many teams monitor daily counts such as orders, sign-ups, tracking events or the sales of one product in one store. A detector compares each day with an expected value and raises a candidate alert when the gap is large. Teams then filter candidate alerts with simple rules, which we call \emph{gates}: ignore series below a minimum volume, alert only on drops, suppress an alert that reverses a recent alert, and stay quiet for a few days after an alert. Monitoring tools expose some of these controls directly; Prometheus, for example, can require a condition to persist before an alert fires and can limit how often a notification repeats~\cite{promrules,promam}. Gates are usually added one at a time, each justified by a noisy week, and few teams know which gates earn their place. The question is harder than it looks, for two reasons.
+
+First, a gate only removes alerts. At a fixed detector threshold, adding a gate can never raise recall; it can only trade recall for precision. Hundman et al.~\cite{hundman2018} report such a trade for a pruning step: precision rose from 48.9\% to 87.5\% while recall fell from 84.8\% to 80.0\%. But teams do not run detectors at a fixed threshold. They tune the threshold until the alert volume is tolerable. A gate that removes noise lets the threshold come down, which can recover recall. The fair comparison therefore fixes the \emph{false-alert budget} and recalibrates the threshold for every gate configuration. Heydari and Nyarko~\cite{heydari2026} evaluate a fixed post-processing recipe under an alarm budget on industrial control data, but re-evaluate post-processing settings at fixed thresholds, and list a coupled study that recalibrates thresholds to the budget as future work. Our study is that coupled design, applied to business metrics.
+
+Second, many business series are \emph{low-count}: a few events per day, with many zeros. Renz et al.~\cite{renz2023} show that forecasting-based anomaly scorers degrade sharply at low counts. A single zero is ordinary when the mean is about one per day, so a one-day test has little power against a drop. Gates do not change this, because no gate can turn a missed drop into a detected one.
+
+We run a pre-registered ablation of four gates (two value-based, two time-based) across six detectors, on \V{meta.nlow} low-count and \V{meta.nhigh} high-volume daily series from the M5 sales data~\cite{makridakis2022}, with planted faults and per-configuration budget calibration. Our contributions are:
+\begin{itemize}
+\item \textbf{A budget-recalibrated ablation of common alert gates.} Only the cooldown gate raises recall by at least 5\pp{} at a fixed budget, by up to \V{pre.high.poisson.G4.B3.gain}\pp{} on high-volume series. The drop-only gate costs the most recall. Time-based gates beat value-based gates in \V{h1.pre.n} of \V{h1.pre.of} detector--arm pairs.
+\item \textbf{A mechanism.} Gate effects at a fixed budget come from how they move the calibrated threshold. On low-count series this produces a hard floor: a symmetric single-day detector calibrated to a practical budget cannot flag a drop at all.
+\item \textbf{A count-aware alternative.} A two-sided Poisson CUSUM detects \V{h3.dir.none.cusum.recall}\% of low-count downward faults without gates, against at most \V{h3.dir.none.sdmax}\% for five single-day detectors.
+\item \textbf{An evaluation caveat.} Crediting any alert near a fault, regardless of its direction, hides most of the cost of the drop-only gate and one of our pre-registered passes. We report both matching rules.
+\end{itemize}
+
+% ======================================================================
+\section{Related work}
+
+\paragraph{Post-detection processing.}
+Garg et al.~\cite{garg2021} separate modelling, scoring and thresholding, and show that point-adjusted F1 can give a random detector a score of 0.96, so evaluation choices can dominate model choices. Hundman et al.~\cite{hundman2018} add a pruning step that trades a little recall for much higher precision. Heydari and Nyarko~\cite{heydari2026} apply a fixed four-step recipe (dilation, merge gap, minimum length, cooldown) under an alarm budget on industrial control data and vary it at fixed thresholds. In cloud operations, AlertGuardian~\cite{yu2026} denoises whole alert streams and Bhukar et al.~\cite{bhukar2024} learn suppression policies from alert history. We instead attribute recall to individual gates, recalibrate the threshold for every gate configuration, and study daily low-count business series.
+
+\paragraph{Alarm management and process control.}
+Process-industry alarm design uses delay timers, deadbands and filters to remove nuisance alarms, trading false alarms against missed alarms and detection delay~\cite{izadi2009,adnan2011,gyasi2022,rahimi2024}; our time-based gates are close relatives. In statistical process control, supplementary runs rules make Shewhart charts react to patterns over several points~\cite{champ1987,koutras2007,antzoulakos2007}, and lower-side runs rules address Poisson-type processes with very low means, where attribute charts have no useful lower limit~\cite{mamzeridou2023}. The cumulative-sum chart~\cite{page1954} and its version for counts~\cite{lucas1985} accumulate evidence over time; we use the Poisson CUSUM as the count-aware alternative to single-day bands.
+
+\paragraph{Evaluation practice.}
+We declare the false-alarm budget before seeing results~\cite{blakely2026} and disclose seeds while reporting precision and recall~\cite{lyu2026}.
+
+% ======================================================================
+\section{Setup}
+\label{sec:setup}
+
+\paragraph{Task.}
+A detector scores each day of a daily count series using only past data. An alert is a day whose score passes a threshold $k$ and survives the gates. We measure how many planted faults the alerts catch (recall) when the threshold is set so that the clean period produces at most $B$ false alerts per 100 monitor-days.
+
+\paragraph{Data.}
+We use the M5 daily unit sales of Walmart products~\cite{makridakis2022}, obtained from Zenodo record 12636070 (listed as CC BY~4.0), and take the last 1{,}095 days of each series: 365 warm-up days (never scored), 365 clean calibration days and 365 test days with planted faults. We mask 24--26 December from scoring and fault placement. The \textbf{low-count arm} has \V{meta.nlow} item--store series, a seeded sample stratified by category from series whose window mean is 0.5 to 5 units per day and whose every year averages at least 0.25 per day. The \textbf{high-volume arm} has \V{meta.nhigh} store--department aggregates with a mean above 50 units per day. A separate pilot set (\V{meta.nlowpilot} low-count and \V{meta.nhighpilot} high-volume series, never reused) set the fault magnitudes before the main run. For a case study we also use daily event counts by event, device and country from Google's public obfuscated GA4 e-commerce sample (1~November 2020 to 31~January 2021). We found no explicit licence for this dataset, so we release only our query and aggregate results, not data rows.
+
+\paragraph{Planted faults.}
+In each test year we plant four non-overlapping faults per series, at least 21 days apart, for each of \V{meta.seeds} seeds. Fault kinds are spike, drop, level shift up and down (28 days), outage (value set to zero) and double firing (value doubled); spikes, drops and double firing last 1, 3, 7 or 14 days and outages 1, 2, 3 or 7 days. Magnitudes are symmetric on the log scale: an increase multiplies the expected count by $1+m$ and a decrease by $1/(1+m)$, with $m=\V{meta.mlow}$ on low-count and $m=\V{meta.mhigh}$ on high-volume series. These values were chosen on the pilot set by a pre-declared rule (median no-gate recall closest to 0.55). Decreases thin the observed counts binomially and increases add Poisson events, so each series keeps its own noise; outages set the count to zero and double firing doubles it.
+
+% ======================================================================
+\section{Methods}
+\label{sec:methods}
+
+\paragraph{Expected value.}
+All count-based detectors share one expected value $\lambda_t = \ell_t \cdot w_t$, where $w_t$ is the weekday multiplier estimated from the trailing 364 days and $\ell_t$ is the 28-day trailing mean of the deseasonalised series. Only data before day $t$ is used.
+
+\paragraph{Detectors.}
+Each detector produces a signed daily score (positive for upward deviations) and alerts when $|\text{score}| \geq k$:
+\begin{enumerate}
+\item \textbf{Rolling $z$-score}: the deseasonalised value $x_t/w_t$ against the trailing 28-day mean and standard deviation of the deseasonalised series (standard deviation floor 0.5).
+\item \textbf{SARIMA}$(1,1,1)(1,1,1)_7$ fitted once on the warm-up year and run forward with fixed parameters~\cite{seabold2010}; the score is the one-step-ahead residual divided by the residual standard deviation on the warm-up year.
+\item \textbf{Poisson band}: signed $-\log_{10}$ of the smaller tail probability of $x_t$ under Poisson$(\lambda_t)$.
+\item \textbf{Negative-binomial band}: the same with variance $\phi_t\lambda_t$, where the dispersion $\phi_t \geq 1$ is estimated from the trailing 56 days of the deseasonalised series.
+\item \textbf{$c$-chart}: $(x_t-\lambda_t)/\sqrt{\max(\lambda_t, 0.25)}$.
+\item \textbf{Poisson CUSUM}~\cite{page1954,lucas1985}: two one-sided log-likelihood-ratio sums designed for a doubling or halving of $\lambda_t$, each reset to zero after it signals.
+\end{enumerate}
+
+\paragraph{Gates.}
+Gates act on the detector's signals in the fixed order G1$\to$G2$\to$G3$\to$G4. The value-based gates are \textbf{G1 minimum volume}, which suppresses signals when $\lambda_t < 1$, and \textbf{G2 drop-only}, which suppresses every upward signal. The time-based gates are \textbf{G3 opposite-direction check}, which suppresses a signal if an opposite-direction alert was emitted in the previous 6 days, and \textbf{G4 cooldown}, which suppresses a signal within 3 days of the last emitted alert. We found public documentation for persistence and repeat-limiting controls~\cite{promrules,promam}, but not for minimum-volume or direction filters, so we treat all four as common heuristics rather than a documented standard. We evaluate 12 configurations: none, each gate alone, all four, all four minus each gate, value \{G1, G2\} and time \{G3, G4\}.
+
+\paragraph{Budget calibration.}
+For every arm, detector, configuration and budget, we choose the smallest threshold on a grid whose pooled false-alert rate on the clean calibration year, \emph{after} the gates, is at most $B$ per 100 monitor-days. The grid is 60 quantiles of $|\text{score}|$ for score-based detectors and 80 geometric values in $[0.5, 50]$ for the CUSUM. The primary budget is $B=3$; $B=1$ is secondary.
+
+\paragraph{Matching.}
+The pre-registered rule counts a fault on days $[s,e]$ as detected if any alert falls in $[s, e+2]$. After seeing the results we added a \emph{direction-aware} rule as a labelled sensitivity analysis: the alert must also have the fault's direction. Thresholds and alerts are identical under both rules; only the credit changes. Alerts outside every fault window are false alerts.
+
+% ======================================================================
+\section{Experiments}
+\label{sec:experiments}
+
+\paragraph{Hypotheses and decision rules.}
+The analysis plan, including the decision rules below, was frozen before the main run. The repository records the plan, its change log and two dated amendments.
+\begin{itemize}
+\item \textbf{RQ1 (K1).} Does any single gate raise recall at $B=3$ by at least 5\pp{} over no gates, with a 95\% confidence interval excluding zero, in either arm? If not, we report a null result.
+\item \textbf{RQ2 (H1).} Do time-based gates dominate value-based gates? H1 holds for a detector--arm pair if the gain of \{G3, G4\} is positive and at least twice the gain of \{G1, G2\}.\footnote{The plan states the 2$\times$ rule; the requirement of a positive time gain was written into the analysis script before results were read.}
+\item \textbf{RQ3 (H3).} On low-count downward faults (drop, shift down, outage), does the Poisson CUSUM beat every single-day detector by at least 5\pp{} at $B=3$? H3 was informed by the pilot and stated before the main run.
+\end{itemize}
+
+\paragraph{Statistics.}
+Recall is averaged over seeds within each series. Confidence intervals are 95\% bootstrap intervals over series (2{,}000 resamples). Gains are paired differences against no gates; $p$-values are Holm-corrected~\cite{holm1979} over the 11 contrasts per detector and arm.
+
+\paragraph{Scale and compute.}
+The main run produces \V{meta.faultrows} fault outcomes from \V{meta.calcells} calibrated thresholds in \V{meta.runtime}\,s on \V{meta.workers} CPU workers. On high-volume series the CUSUM cannot reach $B=1$ in \V{meta.infeasible} configurations (clean rates \V{meta.infeasible.ratemin}--\V{meta.infeasible.ratemax}) and sits at the smallest threshold, where the budget does not bind, in \V{meta.bottomgrid} configurations at $B=3$; we report but do not interpret these cells.
+
+% ======================================================================
+\section{Results}
+\label{sec:results}
+
+\begin{table}[t]
+\centering
+\caption{Recall gain over no gates at $B=3$ false alerts per 100 monitor-days, in percentage points. Each cell shows the pre-registered matching rule / the direction-aware rule. The \emph{none} row gives recall in \%. $^{*}$: Holm-adjusted $p<0.05$. Thresholds are recalibrated for every cell. On high-volume series G1 never fires, so G1 equals none and value equals G2. Full tables with 95\% confidence intervals are in Appendix~\ref{app:tables}.}
+\label{tab:gates}
+\small
+\resizebox{\linewidth}{!}{\input{generated/tab_gates.tex}}
+\end{table}
+
+\paragraph{Only the cooldown raises recall at a fixed budget (RQ1).}
+Table~\ref{tab:gates} shows the main result. Under the pre-registered rule, K1 passes in \V{k1.pre.n} cells, all with G4. On high-volume series the cooldown raises recall by \V{pre.high.poisson.G4.B3.gain}\pp{} [\V{pre.high.poisson.G4.B3.lo}, \V{pre.high.poisson.G4.B3.hi}] for the Poisson band, \V{pre.high.c_chart.G4.B3.gain}\pp{} for the $c$-chart and \V{pre.high.cusum.G4.B3.gain}\pp{} for the CUSUM. These gains survive the direction-aware rule (\V{dir.high.poisson.G4.B3.gain}, \V{dir.high.c_chart.G4.B3.gain} and \V{dir.high.cusum.G4.B3.gain}\pp). On low-count series the only pass is the Poisson band, \V{pre.low.poisson.G4.B3.gain}\pp{} [\V{pre.low.poisson.G4.B3.lo}, \V{pre.low.poisson.G4.B3.hi}], and it does \emph{not} survive the direction-aware rule (\V{dir.low.poisson.G4.B3.gain}\pp{} [\V{dir.low.poisson.G4.B3.lo}, \V{dir.low.poisson.G4.B3.hi}]). We therefore read the low-count evidence for RQ1 as a small positive effect below our 5\pp{} bar.
+
+The value-based gates cost recall. The drop-only gate G2 lowers recall by \V{range.pre.low.G2.B3.max} to \V{range.pre.low.G2.B3.min}\pp{} on low-count series under the pre-registered rule, and by \V{range.dir.low.G2.B3.max} to \V{range.dir.low.G2.B3.min}\pp{} under the direction-aware rule. On high-volume series the figures are \V{range.pre.high.G2.B3.max} to \V{range.pre.high.G2.B3.min} and \V{range.dir.high.G2.B3.max} to \V{range.dir.high.G2.B3.min}\pp. The minimum-volume gate G1 costs \V{range.pre.low.G1.B3.max} to \V{range.pre.low.G1.B3.min}\pp{} on low-count series at $B=3$. At the tighter budget $B=1$ its sign flips for two detectors (Poisson \V{pre.low.poisson.G1.B1.gain}\pp, $c$-chart \V{pre.low.c_chart.G1.B1.gain}\pp): when the budget is small, silencing the noisiest near-zero days frees budget for the rest. The opposite-direction gate G3 has small effects either way.
+
+\paragraph{Time-based gates beat value-based gates (RQ2).}
+H1 holds in \V{h1.pre.n} of \V{h1.pre.of} detector--arm pairs under the pre-registered rule and in \V{h1.dir.n} of \V{h1.dir.of} under the direction-aware rule. The exceptions are the rolling $z$-score in both arms, where the time-based gain is slightly negative (low-count \V{pre.low.rolling_z.time.B3.gain}\pp, high-volume \V{pre.high.rolling_z.time.B3.gain}\pp), and SARIMA on high-volume series. H1 holds mostly because the value-based gates are so costly, not because the time-based gains are large: the largest time-based gain is \V{range.pre.high.time.B3.max}\pp. Under the direction-aware rule, the high-volume negative-binomial pair counts as a pass with a time gain of \V{dir.high.negbin.time.B3.gain}\pp{} [\V{dir.high.negbin.time.B3.lo}, \V{dir.high.negbin.time.B3.hi}], whose interval includes zero.
+
+\paragraph{Why: gates move the calibrated threshold.}
+A gate that removes clean-period alerts lets calibration pick a lower threshold for the same budget. On low-count series at $B=3$, the $c$-chart threshold is \V{k.low.c_chart.none.B3} with no gates, \V{k.low.c_chart.G4.B3} with the cooldown, \V{k.low.c_chart.G2.B3} with drop-only and \V{k.low.c_chart.all.B3} with all four gates; for the Poisson band the values are \V{k.low.poisson.none.B3}, \V{k.low.poisson.G4.B3}, \V{k.low.poisson.G2.B3} and \V{k.low.poisson.all.B3}. The cooldown removes repeat alerts on the same episode, so the threshold drops slightly and more distinct faults are caught. Drop-only removes every upward alert, so the threshold drops a lot, but every upward fault is lost.
+
+The same calculation exposes a hard floor on low-count data. The most negative $c$-chart score on a day is that of a zero, $-\lambda_t/\sqrt{\max(\lambda_t,0.25)}$, which equals $-\sqrt{\lambda_t}$ for $\lambda_t \geq 0.25$. On the scored low-count days its median magnitude is \V{floor.median} and its 99th percentile is \V{floor.p99}, while the no-gate threshold is \V{k.low.c_chart.none.B3}. Even a zero reaches the threshold on only \V{floor.share}\% of days. A symmetric $c$-chart calibrated to $B=3$ therefore almost \emph{cannot} flag a drop on these series: its whole budget is spent on upward noise. Under the direction-aware rule, the rolling $z$-score and the $c$-chart without gates detect at most \V{kind.dir.low.none.rolling_z.down.max}\% and \V{kind.dir.low.none.c_chart.down.max}\% of drops, outages and downward shifts.
+
+\begin{table}[t]
+\centering
+\caption{Recall (\%) on low-count downward faults (drop, shift down, outage) at $B=3$, for each detector without gates and with all four gates, under both matching rules.}
+\label{tab:h3}
+\small
+\input{generated/tab_h3.tex}
+\end{table}
+
+\paragraph{Count-aware accumulation recovers drops (RQ3).}
+Table~\ref{tab:h3} supports H3. Without gates, the Poisson CUSUM detects \V{h3.pre.none.cusum.recall}\% of low-count downward faults under the pre-registered rule, \V{h3.pre.none.diffmin} to \V{h3.pre.none.diffmax}\pp{} more than each single-day detector, with every confidence interval above zero. Under the direction-aware rule the gap widens: \V{h3.dir.none.cusum.recall}\% against \V{h3.dir.none.sdmin}--\V{h3.dir.none.sdmax}\% (differences \V{h3.dir.none.diffmin} to \V{h3.dir.none.diffmax}\pp). With all four gates, where every alert is a drop alert and the two rules coincide, the CUSUM still leads by \V{h3.pre.all.diffmin} to \V{h3.pre.all.diffmax}\pp. Accumulating evidence over several days escapes the one-day floor described above.
+
+\paragraph{The matching rule matters.}
+Under the pre-registered rule, the drop-only gate still ``detects'' \V{artefact.low.G2.shiftup.min}--\V{artefact.low.G2.shiftup.max}\% of low-count upward shifts, although it removes every upward alert. These credits come from opposite-direction alerts at the end of a fault: when an inflated level returns to normal, the next day looks like a drop and falls inside the two-day tolerance. Direction-agnostic matching thus flatters single-day detectors and hides most of the cost of the drop-only gate. All our conclusions keep their direction under both rules, except the low-count pass on RQ1.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_frontier.pdf}
+\caption{Recall (direction-aware) against the clean-period false-alert rate over the threshold grid, for three detectors in both arms. Dotted vertical lines mark $B=1$ and $B=3$. The cooldown (dash-dot) sits on or above no gates; drop-only (dashed) and all four gates (dotted) sit far below at every rate. High-volume Poisson and CUSUM cannot reach low alert rates.}
+\label{fig:frontier}
+\end{figure}
+
+\paragraph{The ranking holds at every budget, at a cost in delay.}
+Over the whole threshold grid (\V{frontier.points} points, Figure~\ref{fig:frontier}), the cooldown curve lies on or above the no-gate curve and the drop-only and all-gates curves lie well below, so the ordering of Table~\ref{tab:gates} is not an artefact of the two chosen budgets. With all four gates, the median detection delay on low-count series rises from \V{delay.low.none.min}--\V{delay.low.none.max} to \V{delay.low.all.min}--\V{delay.low.all.max} days. In the test year, false-alert rates mostly stay near the calibrated budget. Two exceptions are SARIMA on high-volume series without gates (\V{tfr.high.sarima.none.B3} per 100 days at $B=3$, consistent with parameters fitted in the first year drifting by the third) and drop-only on low-count series (up to \V{tfr.low.G2.B3.max}, from after-effects of upward faults outside the tolerance window).
+
+\begin{table}[t]
+\centering
+\caption{GA4 case study: alerts per 100 segment-days over \V{ga4.scored} scored days, using thresholds calibrated on M5 for $B=3$ (SARIMA not run; no faults planted). The target on M5 was 3.}
+\label{tab:ga4}
+\small
+\input{generated/tab_ga4.tex}
+\end{table}
+
+\paragraph{Case study: thresholds do not transfer (GA4).}
+We applied the M5-calibrated thresholds, unchanged, to \V{ga4.low_count.n} low-count and \V{ga4.high_volume.n} high-volume GA4 segments (Table~\ref{tab:ga4}; daily series in Appendix~\ref{app:ga4}). With only 92 days of data, the first 28 days serve as warm-up, weekday multipliers use the available history and SARIMA is dropped. Without gates, low-count segments receive \V{ga4.low_count.none.B3.ratemin}--\V{ga4.low_count.none.B3.ratemax} alerts per 100 segment-days and high-volume segments \V{ga4.high_volume.none.B3.ratemin}--\V{ga4.high_volume.none.B3.ratemax}, against a target of 3. Gate effects also depend on the data: on low-count segments, drop-only \emph{raises} alert counts for the Poisson band (\V{ga4.low_count.poisson.none.B3.rate} to \V{ga4.low_count.poisson.G2.B3.rate}) and the $c$-chart (\V{ga4.low_count.c_chart.none.B3.rate} to \V{ga4.low_count.c_chart.G2.B3.rate}), because its M5 threshold is low, but cuts them for the rolling $z$-score (\V{ga4.low_count.rolling_z.none.B3.rate} to \V{ga4.low_count.rolling_z.G2.B3.rate}). The cooldown reduces alerts for every detector. Drop-only alerts cluster in the Christmas--New Year fortnight, which holds \V{ga4.holdays}\% of scored days but \V{ga4.low_count.G2.B3.holmin}--\V{ga4.low_count.G2.B3.holmax}\% (low-count) and \V{ga4.high_volume.G2.B3.holmin}--\V{ga4.high_volume.G2.B3.holmax}\% (high-volume) of drop-only alerts. These are real, unlabelled level shifts, so we draw no conclusion about detection quality on GA4.
+
+% ======================================================================
+\section{Limitations}
+\label{sec:limitations}
+
+\textbf{Synthetic faults:} faults are planted, and increases are added Poisson events around the clean expected value, which may favour count-based detectors; real incidents such as tracking breaks may have other shapes. \textbf{One benchmark family:} both primary arms come from M5 retail sales, and GA4 is descriptive only; other domains may differ, especially in seasonal structure. \textbf{Matching rule:} several effect sizes depend on whether direction is required and on the two-day tolerance; the direction-aware rule was added after seeing the results. \textbf{Fixed gate settings:} each gate has one setting (minimum volume 1, 6-day opposite window, 3-day cooldown), and we did not sweep them. \textbf{Detector simplifications:} SARIMA is fitted once and drifts out of sample, and on high-volume data the fixed CUSUM shift $\delta=2$ sets the alert rate more than the threshold does.
+% ======================================================================
+\section{Conclusion}
+
+When thresholds are recalibrated to a fixed false-alert budget, the common alert gates are not interchangeable. The cooldown was the only gate that improved recall by a meaningful margin, because it removes repeated alerts on one episode and so lets the threshold fall. The drop-only filter was the most expensive, and the minimum-volume floor helped only at a tight budget. On low-count series the main problem lies before the gates: symmetric single-day detectors calibrated to a practical budget cannot see drops, while an accumulating count chart can. For practitioners this suggests three steps: calibrate thresholds after the gates, on your own data; prefer a cooldown to value filters; and on low-count metrics, use a CUSUM-type detector for drops rather than a stricter single-day band. For evaluators, report whether matching requires the alert direction to agree with the fault.
+
+% ======================================================================
+\section*{Reproducibility statement}
+
+All data are public. Code, the frozen analysis plan with its amendments, 24 known-answer tests, and the scripts that generate every number, table and figure in this paper are at \url{https://github.com/awaisakram64/paper-gates}. We used \V{meta.seeds} fault seeds, fixed sampling seeds, Python \V{meta.python}, numpy \V{meta.numpy}, pandas \V{meta.pandas}, scipy \V{meta.scipy} and statsmodels \V{meta.statsmodels}. Raw M5 data are not redistributed; GA4 results use aggregate daily counts only.
+
+\section*{Acknowledgements}
+We thank colleagues at Bahria University for their support. This work was done independently of the first author's employment, with the employer's permission, and uses no employer or client code, data or systems. We used an AI assistant (Claude, Anthropic) to help write code, run analyses and draft text; the authors reviewed the code, results and text and take full responsibility for the content.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\appendix
+\section{GA4 daily alerts}
+\label{app:ga4}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_ga4.pdf}
+\caption{Daily alerts per 100 GA4 segments with M5 thresholds for $B=3$. Shaded: the Christmas--New Year fortnight (21 December to 3 January). Gaps: masked days (24--26 December).}
+\label{fig:ga4}
+\end{figure}
+
+\section{Full results with confidence intervals}
+\label{app:tables}
+
+Each cell gives the recall gain over no gates in percentage points with its 95\% bootstrap interval; the \emph{none} row gives recall in \%. $^{*}$: Holm-adjusted $p<0.05$.
+
+\begin{table}[htbp]\centering\caption{Pre-registered matching, low-count arm, $B=3$.}\scriptsize\resizebox{\linewidth}{!}{\input{generated/tab_full_pre_low_B3.tex}}\end{table}
+\begin{table}[htbp]\centering\caption{Pre-registered matching, high-volume arm, $B=3$.}\scriptsize\resizebox{\linewidth}{!}{\input{generated/tab_full_pre_high_B3.tex}}\end{table}
+\begin{table}[htbp]\centering\caption{Direction-aware matching, low-count arm, $B=3$.}\scriptsize\resizebox{\linewidth}{!}{\input{generated/tab_full_dir_low_B3.tex}}\end{table}
+\begin{table}[htbp]\centering\caption{Direction-aware matching, high-volume arm, $B=3$.}\scriptsize\resizebox{\linewidth}{!}{\input{generated/tab_full_dir_high_B3.tex}}\end{table}
+\begin{table}[htbp]\centering\caption{Pre-registered matching, low-count arm, $B=1$.}\scriptsize\resizebox{\linewidth}{!}{\input{generated/tab_full_pre_low_B1.tex}}\end{table}
+\begin{table}[htbp]\centering\caption{Pre-registered matching, high-volume arm, $B=1$.}\scriptsize\resizebox{\linewidth}{!}{\input{generated/tab_full_pre_high_B1.tex}}\end{table}
+
+\end{document}

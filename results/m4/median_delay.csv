@@ -1,0 +1,13 @@
+arm,detector,G4,all,none,time
+high_main,c_chart,0.0,1.0,0.0,0.0
+high_main,cusum,0.0,1.0,0.0,0.0
+high_main,negbin,0.0,0.0,0.0,0.0
+high_main,poisson,0.0,1.0,0.0,0.0
+high_main,rolling_z,0.0,1.0,0.0,0.0
+high_main,sarima,0.0,2.0,0.0,0.0
+low_main,c_chart,1.0,7.0,1.0,1.0
+low_main,cusum,2.0,4.0,2.0,2.0
+low_main,negbin,1.0,7.0,1.0,1.0
+low_main,poisson,1.0,7.0,1.0,1.0
+low_main,rolling_z,2.0,20.0,1.0,2.0
+low_main,sarima,1.0,5.0,1.0,1.0
