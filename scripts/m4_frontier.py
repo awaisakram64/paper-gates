@@ -3,7 +3,7 @@
 For every arm x detector x configuration and every third threshold of the calibration grid
 (every fourth for CUSUM), records:
   - clean_rate_per_100: false alerts per 100 monitor-days on the clean calibration year (the budget axis)
-  - recall and recall_dir: share of planted test faults detected (pre-registered and direction-aware rule)
+  - recall and recall_dir: share of planted test faults detected (primary and direction-aware rule)
   - test_false_per_100: false alerts per 100 monitor-days in the faulted test year
 Fault placement and values are identical to scripts/m4_run.py. Writes results/m4/frontier.csv.
 

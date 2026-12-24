@@ -1,83 +1,83 @@
 # Which gates matter?
 
-Code, analysis plan and paper source for
+**Paper and replication materials, 24 December 2026**
 
-> **Which gates matter? An empirical study of post-detection alert filtering for low-count business metrics**
-> M Awais Akram and Mohammad Sufiyan Aasim, Bahria University, 2026.
-> Preprint: [doi:10.5281/zenodo.24883781](https://doi.org/10.5281/zenodo.24883781) (Zenodo). arXiv: pending.
+Muhammad Awais Akram and Muhammad Sufiyan Aasim, Bahria University, Pakistan
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24883781.svg)](https://doi.org/10.5281/zenodo.24883781)
+[Read the paper](paper/main.pdf) · [Revision notes](REVISION.md) · [Zenodo preprint](https://doi.org/10.5281/zenodo.25596419)
 
-Teams filter anomaly-detector alerts with simple rules ("gates"): a minimum-volume floor, a drop-only filter, an opposite-direction check and a cooldown. This repository measures which gates actually help when every detector threshold is **recalibrated to the same false-alert budget**. The study uses six detectors on 200 low-count and 50 high-volume daily sales series from the public M5 dataset, with planted faults, and adds a descriptive case study on Google's public GA4 sample.
+This study examines post-detection filters for daily business metrics. It uses 200 low-count and 50 high-volume M5 series and a descriptive GA4 case study.
 
-Main findings (details and caveats in the paper):
-- Only the **cooldown** raises recall meaningfully at a fixed budget; the **drop-only** filter costs the most.
-- Gates act by moving the calibrated threshold. On low-count series, symmetric single-day detectors calibrated to a practical budget almost never flag a drop, while a **Poisson CUSUM** does.
-- Crediting alerts regardless of direction hides most of the cost of the drop-only filter, so we report both matching rules.
+The [original release](https://github.com/awaisakram64/paper-gates/tree/e8dd7ff) contains the initial paper and results. The milestone reports and run logs describe that release.
 
-## Reproduce
+## Key results
 
-Requires Python 3.14 (the versions used are pinned in `requirements.txt`).
+* Cooldown gave the clearest gains on high-volume M5 series. For low-count Poisson the primary gain fell from 5.45 to 3.86 percentage points when we refined the threshold grid.
+* Drop-only filtering hurt recall across mixed faults. For downward faults alone, it raised direction-aware low-count CUSUM recall from 42.7% to 56.7%.
+* Sustained decreases were easier to detect than one-day drops. In 13.9% of low-count windows the injection left the observations unchanged.
+* The original analysis plan and its two amendments are preserved in [analysis_plan.md](analysis_plan.md). The additional checks are exploratory.
 
-```bash
-pip install -r requirements.txt
-python -m pytest -q tests            # 24 known-answer tests
-```
+## Build from the supplied results
 
-**Data (not redistributed).**
-- **M5:** download `m5-forecasting-accuracy.zip` from Zenodo record [12636070](https://zenodo.org/records/12636070) (CC BY 4.0) into `data/raw/m5/`. The loader checks its SHA-256.
-- **GA4** (case study only): run `python -m gates.data_ga4 --project YOUR_GCP_PROJECT` from `src/` with your own Google Cloud project. It runs one aggregate query on `bigquery-public-data.ga4_obfuscated_sample_ecommerce` and writes `data/interim/ga4_daily_counts.csv`. No raw event rows are saved. We found no explicit licence for this dataset, so this repository contains only the query and aggregate results.
+Run commands from the repository root. Use Python 3.14.3 and Tectonic on PATH. The package builder compiles the supplied TeX, extracts and compiles the upload archive in a new directory, and updates the PDF and metadata. These commands need no M5 or GA4 download.
 
-**Experiments** (about 2 min for the main run on 4 workers; use `--workers 4` and `OPENBLAS_NUM_THREADS=1` if memory is tight):
+~~~sh
+python -m pip install -r requirements.txt
+python scripts/m5_check_tex.py
+python scripts/m6_arxiv_package.py
+python -m pytest -q tests
+~~~
 
-```bash
-python scripts/m4_run.py --workers 10        # main run -> results/m4/*.parquet, calibration.csv
-python scripts/m4_analyze.py                 # tests, tables -> results/m4/summary.md
-python scripts/m4_frontier.py --workers 10   # threshold sweep, ~3-4 min -> results/m4/frontier.csv
-python scripts/m4_ga4_case.py                # GA4 case study (needs the GA4 aggregate file)
-```
+The manuscript is in paper/main.pdf. The upload files are dist/arxiv_submission.zip and dist/ARXIV_METADATA.md. The latter contains the suggested metadata and local build information. Only the source ZIP is for arXiv upload. To bundle the replication materials after building the paper, run `python scripts/package_replication.py`. This creates `dist/replication_v2.zip` with code and outputs.
 
-**Paper** (every number in the text is generated, never typed):
+## Repeat the experiments
 
-```bash
-python scripts/m5_fetch_bib.py      # refs.bib from DOI / arXiv / CrossRef, with a verification log
-python scripts/m5_paper_assets.py   # paper/generated/numbers.tex and tables
-python scripts/m5_figures.py        # paper/figures/
-python scripts/m5_check_tex.py      # every \V{...} number and citation resolves
-cd paper && tectonic -X compile main.tex
-```
+By default, data files live under data/ here. Set GATES_DATA_DIR to an absolute directory containing raw/ and interim/ to reuse existing data. For example, to reuse a data directory one level above the repository in PowerShell, run the following commands.
 
-## Layout
+~~~powershell
+$env:GATES_DATA_DIR = (Resolve-Path ../data).Path
+$env:OPENBLAS_NUM_THREADS = '1'
+~~~
 
-```
-analysis_plan.md              analysis plan, frozen before the main run, with dated amendments
-src/gates/                    data loading, series, faults, detectors, gates, matching, calibration
-tests/test_known_answers.py   known-answer tests
-scripts/                      experiments (m2_*, m3_pilot, m4_*) and paper builders (m5_*)
-results/                      generated outputs: m2/ data profiles, m3/ pilot, m4/ main results
-paper/                        main.tex, refs.bib, generated/ numbers and tables, figures/
-refs/verified_references.md   how each reference was verified
-M1-M4 *.md                    milestone notes written during the study (novelty check, data, pilot, results)
-```
+* M5 requires raw/m5/m5-forecasting-accuracy.zip from [Zenodo record 12636070](https://zenodo.org/records/12636070). The loader verifies the SHA-256 before parsing.
+* The GA4 analysis uses interim/ga4_daily_counts.csv. To obtain it independently run the following optional command with a billing project. It writes daily aggregates and may incur BigQuery costs. The query is in src/gates/data_ga4.py.
 
-## Pre-registration
+~~~sh
+python src/gates/data_ga4.py --project YOUR_GCP_PROJECT
+~~~
 
-`analysis_plan.md` was frozen before the main run. Two later amendments are dated and labelled there: a direction-aware matching rule added as a post-hoc sensitivity analysis (A1), and the GA4 case-study adaptation (A2).
+The following commands overwrite derived files in this revision. The pilot is only needed to repeat magnitude selection. The frontier and GA4 results are included for use without rerunning those stages.
 
-## Licence
+~~~sh
+python scripts/m3_pilot.py
+python scripts/m4_run.py --workers 3
+python scripts/m4_analyze.py
+python scripts/m4_sensitivity.py
+python scripts/m4_frontier.py --workers 3
+python scripts/m4_plot_frontier.py
+python scripts/m2_explore_ga4.py
+python scripts/m4_ga4_case.py
+python scripts/m5_paper_assets.py
+python scripts/m5_figures.py
+python scripts/m5_check_tex.py
+python scripts/m6_arxiv_package.py
+python -m pytest -q tests
+~~~
 
-Code: MIT (see `LICENSE`). Paper: CC BY 4.0. M5 data: CC BY 4.0, per its Zenodo record.
+The compiled tables use the half-up rounding in scripts/m5_paper_assets.py. Some Markdown summaries use standard floating-point formatting. Bibliography entries are bundled. The optional online refresh in scripts/m5_fetch_bib.py may change external metadata.
 
-## Citation
+## Data and citation
 
-```bibtex
+Code is MIT licensed. The paper is CC BY 4.0. The M5 source record lists CC BY 4.0. Raw M5 and GA4 source files are excluded. Cite the preprint as follows.
+
+~~~bibtex
 @misc{akram2026gates,
-  title  = {Which gates matter? An empirical study of post-detection alert filtering for low-count business metrics},
-  author = {Akram, M Awais and Aasim, Mohammad Sufiyan},
-  year      = {2026},
+  title = {Which gates matter? An empirical study of post-detection alert filtering for low-count business metrics},
+  author = {Akram, Muhammad Awais and Aasim, Muhammad Sufiyan},
+  year = {2026},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.24883781},
-  url       = {https://doi.org/10.5281/zenodo.24883781},
-  note      = {Preprint}
+  doi = {10.5281/zenodo.25596419},
+  url = {https://doi.org/10.5281/zenodo.25596419},
+  note = {Preprint}
 }
-```
+~~~

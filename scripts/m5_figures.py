@@ -49,7 +49,7 @@ def frontier() -> None:
     for ax in axes[:, 0]:
         ax.set_ylabel("recall (%)")
     axes[0, 0].legend(frameon=False, loc="upper left")
-    fig.supxlabel("false alerts per 100 monitor-days on the clean calibration year (log scale)", fontsize=8)
+    fig.supxlabel("alerts per 100 monitor-days in the calibration year (log scale)", fontsize=8)
     fig.tight_layout(pad=0.3)
     fig.savefig(OUT / "fig_frontier.pdf")
     fig.savefig(OUT / "fig_frontier.png", dpi=200)

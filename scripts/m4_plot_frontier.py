@@ -24,7 +24,7 @@ def main() -> None:
     OUT.mkdir(exist_ok=True)
     fr = pd.read_csv(IN / "frontier.csv")
     for arm in ("low_main", "high_main"):
-        for col, label in (("recall", "pre-registered matching"), ("recall_dir", "direction-aware matching")):
+        for col, label in (("recall", "primary matching"), ("recall_dir", "direction-aware matching")):
             fig, axes = plt.subplots(2, 3, figsize=(10, 6), sharex=True, sharey=True)
             for ax, det in zip(axes.flat, DETS):
                 for cfg, (color, ls) in STYLE.items():
@@ -39,11 +39,11 @@ def main() -> None:
                 ax.set_title(det, fontsize=10)
                 ax.grid(alpha=0.2)
             for ax in axes[1]:
-                ax.set_xlabel("clean false alerts per 100 monitor-days")
+                ax.set_xlabel("calibration alerts per 100 monitor-days")
             for ax in axes[:, 0]:
                 ax.set_ylabel("recall (%)")
             axes[0, 0].legend(frameon=False, fontsize=8)
-            fig.suptitle(f"{arm}: recall vs false-alert rate ({label})", fontsize=11)
+            fig.suptitle(f"{arm}: recall vs calibration rate ({label})", fontsize=11)
             fig.tight_layout()
             stem = f"frontier_{arm}_{col}"
             fig.savefig(OUT / f"{stem}.png", dpi=150)

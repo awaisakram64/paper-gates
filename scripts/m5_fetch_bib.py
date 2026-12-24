@@ -34,7 +34,7 @@ REFS = {
     "renz2023": ("arxiv", "2308.12925", "Renz", None),
     "yu2026": ("arxiv", "2601.14912", "Yu", None),
     "blakely2026": ("arxiv", "2610.38786", "Blakely", None),
-    "lyu2026": ("arxiv", "2607.11969", "Lyu", None),
+    "lyu2026": ("arxiv", "2607.11969v1", "Lyu", None),
     "izadi2009": ("search", None, "Izadi", "A Framework for Optimal Design of Alarm Systems"),
     "adnan2011": ("search", None, "Adnan", "On expected detection delays for alarm systems with deadbands and delay-timers"),
     "gyasi2022": ("search", None, "Gyasi", "Design of serial alarm systems based on deadbands and delay timers for removing false alarms"),
