@@ -6,6 +6,7 @@ A missing (date, segment) row means zero events that day.
 from __future__ import annotations
 
 import sys
+import os
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from gates.profile import profile_series, regime  # noqa: E402
 
-IN = ROOT / "data" / "interim" / "ga4_daily_counts.csv"
+IN = Path(os.environ.get("GATES_DATA_DIR", ROOT / "data")) / "interim" / "ga4_daily_counts.csv"
 OUT = ROOT / "results" / "m2"
 EVENTS = ["session_start", "page_view", "view_item", "add_to_cart", "begin_checkout", "add_payment_info", "purchase"]
 

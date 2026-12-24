@@ -7,6 +7,10 @@ Series: {'high_main': 50, 'low_main': 200}. Seeds: 10. Faults per series per see
 - Cells: 288; infeasible (budget not reachable on the grid): 3
 - Cells where the threshold is at the lowest grid value (budget not binding): 3 (high_main:cusum)
 
+Two-sided paired sign flips (49,999 draws, plus-one correction). Intervals use 2,000 series resamples.
+High-volume CUSUM at B=1 has an infeasible baseline. Treat its contrasts as descriptive.
+See fault_strata.csv for matched alerts, recall and conditional delay. Precision uses all alerts per cell.
+
 ## Recall at budget B = 3: low_main (gain vs none in pp, 95% CI; * = Holm p < 0.05)
 
 | config | rolling_z | sarima | poisson | negbin | c_chart | cusum |
@@ -154,20 +158,20 @@ Alerts per 100 monitor-days in the test period (precision) at B = 1, high_main:
 
 ## K2 (RQ2): time-based {G3, G4} vs value-based {G1, G2} gain at B = 3
 
-| arm | detector | time gain (pp) | value gain (pp) | H1 supported |
-|---|---|---|---|---|
-| high_main | c_chart | +7.5 [+4.9, +10.0] | -15.8 [-18.0, -13.7] | yes |
-| high_main | cusum | +7.2 [+5.0, +9.5] | -10.3 [-13.0, -7.2] | yes |
-| high_main | negbin | +1.2 [+0.0, +2.4] | -21.4 [-24.1, -18.7] | yes |
-| high_main | poisson | +8.4 [+5.6, +10.9] | -11.7 [-14.3, -9.3] | yes |
-| high_main | rolling_z | -1.3 [-2.3, -0.2] | -20.4 [-23.1, -17.7] | no |
-| high_main | sarima | -0.0 [-1.3, +1.2] | -2.5 [-5.5, +0.6] | no |
-| low_main | c_chart | +2.0 [+1.5, +2.4] | -18.8 [-21.6, -16.1] | yes |
-| low_main | cusum | +2.4 [+1.8, +3.1] | -18.4 [-19.9, -16.9] | yes |
-| low_main | negbin | +1.9 [+1.4, +2.3] | -17.8 [-19.8, -15.7] | yes |
-| low_main | poisson | +5.1 [+4.5, +5.8] | -14.6 [-16.7, -12.7] | yes |
-| low_main | rolling_z | -0.7 [-1.0, -0.5] | -24.7 [-26.8, -22.5] | no |
-| low_main | sarima | +3.7 [+3.1, +4.2] | -9.5 [-11.7, -7.4] | yes |
+| arm | detector | time gain (pp) | value gain (pp) | Original inequality | With positivity |
+|---|---|---|---|---|---|
+| high_main | c_chart | +7.5 [+4.9, +10.0] | -15.8 [-18.0, -13.7] | yes | yes |
+| high_main | cusum | +7.2 [+5.0, +9.5] | -10.3 [-13.0, -7.2] | yes | yes |
+| high_main | negbin | +1.2 [+0.0, +2.4] | -21.4 [-24.1, -18.7] | yes | yes |
+| high_main | poisson | +8.4 [+5.6, +10.9] | -11.7 [-14.3, -9.3] | yes | yes |
+| high_main | rolling_z | -1.3 [-2.3, -0.2] | -20.4 [-23.1, -17.7] | yes | no |
+| high_main | sarima | -0.0 [-1.3, +1.2] | -2.5 [-5.5, +0.6] | yes | no |
+| low_main | c_chart | +2.0 [+1.5, +2.4] | -18.8 [-21.6, -16.1] | yes | yes |
+| low_main | cusum | +2.4 [+1.8, +3.1] | -18.4 [-19.9, -16.9] | yes | yes |
+| low_main | negbin | +1.9 [+1.4, +2.3] | -17.8 [-19.8, -15.7] | yes | yes |
+| low_main | poisson | +5.1 [+4.5, +5.8] | -14.6 [-16.7, -12.7] | yes | yes |
+| low_main | rolling_z | -0.7 [-1.0, -0.5] | -24.7 [-26.8, -22.5] | yes | no |
+| low_main | sarima | +3.7 [+3.1, +4.2] | -9.5 [-11.7, -7.4] | yes | yes |
 
 ## H3 (RQ3): Poisson CUSUM vs single-day detectors on low-count downward faults at B = 3
 
@@ -270,7 +274,7 @@ Configuration `all`. CUSUM recall 45.4%.
 | low_main | rolling_z | 2 | 20 | 1 | 2 |
 | low_main | sarima | 1 | 5 | 1 | 1 |
 
-## Post-hoc sensitivity: direction-aware matching (not pre-registered)
+## Post-hoc sensitivity: direction-aware matching
 
 A fault counts as detected only if an emitted alert in [s, e + 2] has the fault's direction. Thresholds and emitted alerts are unchanged; only the credit for detections changes.
 
@@ -318,20 +322,20 @@ A fault counts as detected only if an emitted alert in [s, e + 2] has the fault'
 
 ### K2, direction-aware
 
-| arm | detector | time gain (pp) | value gain (pp) | H1 supported |
-|---|---|---|---|---|
-| high_main | c_chart | +6.1 [+3.5, +8.7] | -22.5 [-25.3, -19.9] | yes |
-| high_main | cusum | +5.8 [+3.8, +8.0] | -20.0 [-22.9, -16.9] | yes |
-| high_main | negbin | +0.8 [-0.5, +2.1] | -25.9 [-29.1, -22.8] | yes |
-| high_main | poisson | +7.0 [+4.1, +9.8] | -19.9 [-23.1, -17.0] | yes |
-| high_main | rolling_z | -1.3 [-2.4, -0.2] | -25.4 [-28.3, -22.5] | no |
-| high_main | sarima | -2.9 [-4.8, -1.1] | -28.4 [-32.1, -24.6] | no |
-| low_main | c_chart | +0.8 [+0.5, +1.2] | -26.3 [-28.5, -24.1] | yes |
-| low_main | cusum | +1.8 [+1.2, +2.6] | -32.7 [-34.1, -31.4] | yes |
-| low_main | negbin | +0.9 [+0.4, +1.3] | -25.9 [-27.5, -24.2] | yes |
-| low_main | poisson | +3.5 [+2.9, +4.0] | -25.5 [-27.2, -23.9] | yes |
-| low_main | rolling_z | -0.7 [-1.0, -0.5] | -28.4 [-30.3, -26.2] | no |
-| low_main | sarima | +2.2 [+1.5, +2.8] | -27.0 [-28.6, -25.2] | yes |
+| arm | detector | time gain (pp) | value gain (pp) | Original inequality | With positivity |
+|---|---|---|---|---|---|
+| high_main | c_chart | +6.1 [+3.5, +8.7] | -22.5 [-25.3, -19.9] | yes | yes |
+| high_main | cusum | +5.8 [+3.8, +8.0] | -20.0 [-22.9, -16.9] | yes | yes |
+| high_main | negbin | +0.8 [-0.5, +2.1] | -25.9 [-29.1, -22.8] | yes | yes |
+| high_main | poisson | +7.0 [+4.1, +9.8] | -19.9 [-23.1, -17.0] | yes | yes |
+| high_main | rolling_z | -1.3 [-2.4, -0.2] | -25.4 [-28.3, -22.5] | yes | no |
+| high_main | sarima | -2.9 [-4.8, -1.1] | -28.4 [-32.1, -24.6] | yes | no |
+| low_main | c_chart | +0.8 [+0.5, +1.2] | -26.3 [-28.5, -24.1] | yes | yes |
+| low_main | cusum | +1.8 [+1.2, +2.6] | -32.7 [-34.1, -31.4] | yes | yes |
+| low_main | negbin | +0.9 [+0.4, +1.3] | -25.9 [-27.5, -24.2] | yes | yes |
+| low_main | poisson | +3.5 [+2.9, +4.0] | -25.5 [-27.2, -23.9] | yes | yes |
+| low_main | rolling_z | -0.7 [-1.0, -0.5] | -28.4 [-30.3, -26.2] | yes | no |
+| low_main | sarima | +2.2 [+1.5, +2.8] | -27.0 [-28.6, -25.2] | yes | yes |
 
 ### H3, direction-aware
 

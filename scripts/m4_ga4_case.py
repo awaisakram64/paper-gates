@@ -18,6 +18,7 @@ Writes results/m4/ga4_case.csv, results/m4/ga4_case.md and results/m4/figures/ga
 from __future__ import annotations
 
 import sys
+import os
 from pathlib import Path
 
 import matplotlib
@@ -42,7 +43,7 @@ RNG_SEED, N_BOOT, BLOCK = 20261208, 2000, 7
 
 
 def load_segments() -> tuple[pd.DatetimeIndex, dict[str, np.ndarray], dict[str, str]]:
-    df = pd.read_csv(ROOT / "data" / "interim" / "ga4_daily_counts.csv", parse_dates=["date"])
+    df = pd.read_csv(Path(os.environ.get("GATES_DATA_DIR", ROOT / "data")) / "interim" / "ga4_daily_counts.csv", parse_dates=["date"])
     df["seg"] = df.event_name + "|" + df.device_category.astype(str) + "|" + df.country.astype(str)   # M2 label format
     wide = df.pivot_table(index="date", columns="seg", values="events", aggfunc="sum", fill_value=0)
     dates = pd.date_range("2020-11-01", "2021-01-31", freq="D")

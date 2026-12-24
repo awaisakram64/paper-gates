@@ -7,9 +7,10 @@ Run with your own billing project:  python -m gates.data_ga4 --project YOUR_PROJ
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[2] / "data" / "interim" / "ga4_daily_counts.csv"
+OUT = Path(os.environ.get("GATES_DATA_DIR", Path(__file__).resolve().parents[2] / "data")) / "interim" / "ga4_daily_counts.csv"
 
 QUERY = """
 SELECT

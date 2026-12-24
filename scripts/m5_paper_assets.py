@@ -8,6 +8,7 @@ Writes:
   paper/generated/tab_full_*.tex appendix tables with 95% CIs
 Usage: python scripts/m5_paper_assets.py
 """
+
 from __future__ import annotations
 
 import json
@@ -20,22 +21,38 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from m4_analyze import DOWN, SINGLE_DAY, boot, per_series  # noqa: E402
+from m4_analyze import DOWN, SINGLE_DAY, boot, per_series, h1_rules  # noqa: E402
 
 M4 = ROOT / "results" / "m4"
 GEN = ROOT / "paper" / "generated"
 DETS = ["rolling_z", "sarima", "poisson", "negbin", "c_chart", "cusum"]
-DET_TEX = {"rolling_z": "Rolling $z$", "sarima": "SARIMA", "poisson": "Poisson", "negbin": "Neg.\\ bin.",
-           "c_chart": "$c$-chart", "cusum": "CUSUM"}
+DET_TEX = {
+    "rolling_z": "Rolling $z$",
+    "sarima": "SARIMA",
+    "poisson": "Poisson",
+    "negbin": "Neg.\\ bin.",
+    "c_chart": "$c$-chart",
+    "cusum": "CUSUM",
+}
 ARM = {"low_main": "low", "high_main": "high"}
-CFG_TEX = {"none": "none", "G1": "G1 min.\\ volume", "G2": "G2 drop-only", "G3": "G3 opposite dir.",
-           "G4": "G4 cooldown", "value": "value \\{G1,G2\\}", "time": "time \\{G3,G4\\}", "all": "all four"}
+CFG_TEX = {
+    "none": "none",
+    "G1": "G1 min.\\ volume",
+    "G2": "G2 drop-only",
+    "G3": "G3 opposite dir.",
+    "G4": "G4 cooldown",
+    "value": "value \\{G1,G2\\}",
+    "time": "time \\{G3,G4\\}",
+    "all": "all four",
+}
 V: dict[str, str] = {}
 
 
 def _round(x: float, d: int) -> Decimal:
     """Half-up decimal rounding (avoids binary ties such as -24.65 printing as -24.6); -0 becomes 0."""
-    q = Decimal(repr(round(float(x), 9))).quantize(Decimal(1).scaleb(-d), rounding=ROUND_HALF_UP)
+    q = Decimal(repr(round(float(x), 9))).quantize(
+        Decimal(1).scaleb(-d), rounding=ROUND_HALF_UP
+    )
     return q if q != 0 else Decimal(0).quantize(Decimal(1).scaleb(-d))
 
 
@@ -60,7 +77,10 @@ def main() -> None:
     meta = json.loads((M4 / "run_meta.json").read_text())
     f = pd.read_parquet(M4 / "faults.parquet")
     cal = pd.read_csv(M4 / "calibration.csv")
-    rules = {"pre": pd.read_csv(M4 / "recall_gains.csv"), "dir": pd.read_csv(M4 / "recall_gains_direction_aware.csv")}
+    rules = {
+        "pre": pd.read_csv(M4 / "recall_gains.csv"),
+        "dir": pd.read_csv(M4 / "recall_gains_direction_aware.csv"),
+    }
 
     # ---- run metadata
     for k in ("python", "numpy", "pandas", "scipy", "statsmodels"):
@@ -95,8 +115,14 @@ def main() -> None:
             if cfg != "none":
                 put(f"range.{rule}.{ARM[arm]}.{cfg}.B{b:g}.min", pp(s.gain.min()))
                 put(f"range.{rule}.{ARM[arm]}.{cfg}.B{b:g}.max", pp(s.gain.max()))
-            put(f"range.{rule}.{ARM[arm]}.{cfg}.B{b:g}.recallmin", pp(s.recall.min(), sign=False))
-            put(f"range.{rule}.{ARM[arm]}.{cfg}.B{b:g}.recallmax", pp(s.recall.max(), sign=False))
+            put(
+                f"range.{rule}.{ARM[arm]}.{cfg}.B{b:g}.recallmin",
+                pp(s.recall.min(), sign=False),
+            )
+            put(
+                f"range.{rule}.{ARM[arm]}.{cfg}.B{b:g}.recallmax",
+                pp(s.recall.max(), sign=False),
+            )
         # K1 and H1 counts at B = 3
         g3 = g[g.budget == 3.0]
         single = g3[g3.config.isin(["G1", "G2", "G3", "G4"])]
@@ -107,7 +133,7 @@ def main() -> None:
         h1 = 0
         for (arm, d), s in g3.groupby(["arm", "detector"]):
             t, v = s[s.config == "time"].iloc[0], s[s.config == "value"].iloc[0]
-            h1 += int(t.gain > 0 and t.gain >= 2 * v.gain)
+            h1 += int(h1_rules(t.gain, v.gain)[1])
         put(f"h1.{rule}.n", str(h1))
         put(f"h1.{rule}.of", str(g3.groupby(["arm", "detector"]).ngroups))
 
@@ -115,9 +141,12 @@ def main() -> None:
     low3 = f[(f.arm == "low_main") & (f.budget == 3.0) & f.kind.isin(DOWN)]
     h3rows = []
     for rule, col in (("pre", "detected"), ("dir", "detected_dir")):
-        for cfg in ("none", "all"):
-            w = (per_series(low3[low3.config == cfg], col=col).reset_index()
-                 .pivot(index="series", columns="detector", values="detected"))
+        for cfg in ("none", "G2", "all"):
+            w = (
+                per_series(low3[low3.config == cfg], col=col)
+                .reset_index()
+                .pivot(index="series", columns="detector", values="detected")
+            )
             for d in DETS:
                 put(f"h3.{rule}.{cfg}.{d}.recall", pp(w[d].mean(), sign=False))
             diffs = []
@@ -135,14 +164,32 @@ def main() -> None:
             put(f"h3.{rule}.{cfg}.sdmax", pp(max(sd), sign=False))
 
     # ---- recall by kind (direction-aware, no gates, low-count): single-day detectors on downward kinds
-    kd = f[(f.arm == "low_main") & (f.budget == 3.0) & (f.config == "none") & f.detector.isin(SINGLE_DAY)
-           & f.kind.isin(DOWN)].groupby(["detector", "kind"]).detected_dir.mean()
+    kd = (
+        f[
+            (f.arm == "low_main")
+            & (f.budget == 3.0)
+            & (f.config == "none")
+            & f.detector.isin(SINGLE_DAY)
+            & f.kind.isin(DOWN)
+        ]
+        .groupby(["detector", "kind"])
+        .detected_dir.mean()
+    )
     put("kind.dir.low.none.sd.down.min", pp(kd.min(), sign=False))
     put("kind.dir.low.none.sd.down.max", pp(kd.max(), sign=False))
     for d in ("rolling_z", "c_chart"):
         put(f"kind.dir.low.none.{d}.down.max", pp(kd[d].max(), sign=False))
     # upward shifts credited under drop-only with the pre-registered rule
-    up = f[(f.arm == "low_main") & (f.budget == 3.0) & (f.config == "G2") & (f.kind == "shift_up")].groupby("detector").detected.mean()
+    up = (
+        f[
+            (f.arm == "low_main")
+            & (f.budget == 3.0)
+            & (f.config == "G2")
+            & (f.kind == "shift_up")
+        ]
+        .groupby("detector")
+        .detected.mean()
+    )
     put("artefact.low.G2.shiftup.min", pp(up.min(), sign=False))
     put("artefact.low.G2.shiftup.max", pp(up.max(), sign=False))
 
@@ -155,6 +202,7 @@ def main() -> None:
     sys.path.insert(0, str(ROOT / "src"))
     from gates.detectors import expected
     from gates.series import WARMUP, build_arms
+
     arm = build_arms()["low_main"]
     dow = arm.dates.dayofweek.to_numpy()
     days = ~arm.mask & (np.arange(len(arm.dates)) >= WARMUP)
@@ -163,7 +211,11 @@ def main() -> None:
         lam = expected(x, dow)["lam"][days]
         zs.append(lam / np.sqrt(np.maximum(lam, 0.25)))
     zs = np.concatenate(zs)
-    kc = float(cal.set_index(["arm", "detector", "config", "budget"]).k[("low_main", "c_chart", "none", 3.0)])
+    kc = float(
+        cal.set_index(["arm", "detector", "config", "budget"]).k[
+            ("low_main", "c_chart", "none", 3.0)
+        ]
+    )
     put("floor.share", pp(float((zs >= kc).mean()), sign=False))
     put("floor.p99", num(float(np.percentile(zs, 99))))
     put("floor.median", num(float(np.median(zs))))
@@ -216,25 +268,128 @@ def main() -> None:
     fr = pd.read_csv(M4 / "frontier.csv")
     put("frontier.points", f"{len(fr):,}".replace(",", "{,}"))
 
+    # V2 post-hoc diagnostics, linked to the saved experiment outputs.
+    sens = ROOT / "results" / "sensitivity"
+    cap = cal.loc[cal.budget == 3, "clean_rate_per_100"]
+    put("cap.min", num(cap.min(), 3))
+    put("cap.max", num(cap.max(), 3))
+    inj = pd.read_csv(sens / "injections.csv")
+    count = lambda n: f"{int(n):,}".replace(",", "{,}")
+    put("inj.total", count(len(inj)))
+    low = inj[inj.arm == "low_main"]
+    put("inj.low", count(len(low)))
+    put("inj.same", count(low.same.sum()))
+    put("inj.share", pp(low.same.mean(), False))
+    put("inj.highsame", count(inj[inj.arm == "high_main"].same.sum()))
+    changed = pd.read_csv(sens / "downward_recall.csv", index_col=0)
+    put("changed.cusum", pp(changed.loc["cusum", "changed"], False))
+    put("changed.best", pp(changed.loc[SINGLE_DAY, "changed"].max(), False))
+    rec = pd.read_csv(sens / "recovery.csv", index_col=0)
+    for d in ("cusum", "sarima"):
+        put(f"recovery.{d}", pp(rec.loc[d, "mean"], False))
+    dur = pd.read_csv(M4 / "fault_strata.csv")
+    sub = dur.query(
+        "arm=='low_main' and budget==3 and config=='none' and detector=='cusum'"
+    )
+    for kind, days in (("drop", 1), ("outage", 1), ("shift_down", 28)):
+        rate = sub[(sub.kind == kind) & (sub.duration == days)].recall_dir.item()
+        put(f"duration.{kind}", pp(rate, False))
+    contrast = pd.read_csv(sens / "time_vs_value.csv")
+    for label, rule in (("pre", "detected"), ("dir", "detected_dir")):
+        comp = contrast[contrast.rule == rule]
+        put(f"original.{label}", str(comp.original.sum()))
+        put(f"better.{label}", str((comp.direct_pp > 0).sum()))
+        assert int(V[f"h1.{label}.n"]) == comp.with_positive.sum()
+    sar = contrast.query(
+        "arm=='high_main' and detector=='sarima' and rule=='detected'"
+    ).iloc[0]
+    for col in ("direct_pp", "lo_pp", "hi_pp"):
+        put(f"direct.{col}", num(sar[col]))
+    subset = fr.query("arm=='high_main' and detector=='rolling_z'")
+    for cfg, row in (
+        (
+            "none",
+            subset[subset.config == "none"].nlargest(3, "clean_rate_per_100").iloc[-1],
+        ),
+        ("G4", subset[subset.config == "G4"].nlargest(1, "clean_rate_per_100").iloc[0]),
+    ):
+        put(f"frontier.{cfg}.rate", num(row.clean_rate_per_100))
+        put(f"frontier.{cfg}.recall", num(100 * row.recall_dir))
+    grid = pd.read_csv(sens / "grid_sensitivity.csv").set_index(
+        ["arm", "detector", "config", "quantiles"]
+    )
+    stores = pd.read_csv(sens / "store_bootstrap.csv").set_index(["arm", "detector"])
+    table = [
+        r"\begin{tabular}{llrrrr}",
+        r"\toprule",
+        r"Arm & Detector & 60 & 600 & Signed, 600 & Store interval, 60 \\",
+        r"\midrule",
+    ]
+    for arm, short in ARM.items():
+        put(f"stores.{short}", str(int(stores.loc[arm].stores.iloc[0])))
+        for d in ("poisson", "c_chart", "rolling_z"):
+            a, b = [grid.loc[arm, d, "G4", n] for n in (60, 600)]
+            r = stores.loc[arm, d]
+            if d == "poisson":
+                for cfg in ("none", "G4"):
+                    for n in (60, 600):
+                        put(
+                            f"rate.{short}.{cfg}.{n}",
+                            num(grid.loc[arm, d, cfg, n].clean_rate, 3),
+                        )
+                for col in ("gain_pp", "lo_pp", "hi_pp"):
+                    put(f"fine.{short}.{col}", num(b[col]))
+            vals = [
+                short.capitalize(),
+                DET_TEX[d],
+                num(a.gain_pp),
+                num(b.gain_pp),
+                num(b.gain_dir_pp),
+                f"[{num(r.lo_pp)}, {num(r.hi_pp)}]",
+            ]
+            table.append(" & ".join(vals) + r" \\")
+        if short == "low":
+            table.append(r"\midrule")
+    table += [r"\bottomrule", r"\end{tabular}"]
+    (GEN / "tab_sensitivity.tex").write_text("\n".join(table) + "\n", encoding="utf8")
+
     # ---- numbers.tex
-    lines = ["% Generated by scripts/m5_paper_assets.py. Do not edit.",
-             "\\makeatletter",
-             "\\newcommand{\\V}[1]{\\ifcsname v@#1\\endcsname\\csname v@#1\\endcsname\\else\\textbf{[??#1]}\\fi}"]
-    lines += [f"\\expandafter\\def\\csname v@{k}\\endcsname{{{v}}}" for k, v in V.items()]
+    lines = [
+        "% Generated by scripts/m5_paper_assets.py. Do not edit.",
+        "\\makeatletter",
+        "\\newcommand{\\V}[1]{\\ifcsname v@#1\\endcsname\\csname v@#1\\endcsname\\else\\textbf{[??#1]}\\fi}",
+    ]
+    lines += [
+        f"\\expandafter\\def\\csname v@{k}\\endcsname{{{v}}}" for k, v in V.items()
+    ]
     lines.append("\\makeatother")
     (GEN / "numbers.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     # ---- main table: gains at B = 3, both rules
-    T = ["% Generated by scripts/m5_paper_assets.py. Do not edit.",
-         "\\begin{tabular}{l" + "r" * len(DETS) + "}", "\\toprule",
-         "Configuration & " + " & ".join(DET_TEX[d] for d in DETS) + " \\\\"]
+    T = [
+        "% Generated by scripts/m5_paper_assets.py. Do not edit.",
+        "\\begin{tabular}{l" + "r" * len(DETS) + "}",
+        "\\toprule",
+        "Configuration & " + " & ".join(DET_TEX[d] for d in DETS) + " \\\\",
+    ]
     for arm, title in (("low_main", "Low-count arm"), ("high_main", "High-volume arm")):
-        T += ["\\midrule", f"\\multicolumn{{{len(DETS) + 1}}}{{l}}{{\\textit{{{title} ({V['meta.nlow' if arm == 'low_main' else 'meta.nhigh']} series)}}}} \\\\"]
+        T += [
+            "\\midrule",
+            f"\\multicolumn{{{len(DETS) + 1}}}{{l}}{{\\textit{{{title} ({V['meta.nlow' if arm == 'low_main' else 'meta.nhigh']} series)}}}} \\\\",
+        ]
         for cfg in ("none", "G1", "G2", "G3", "G4", "value", "time", "all"):
             cells = []
             for d in DETS:
-                a = rules["pre"].set_index(["arm", "detector", "config", "budget"]).loc[(arm, d, cfg, 3.0)]
-                b = rules["dir"].set_index(["arm", "detector", "config", "budget"]).loc[(arm, d, cfg, 3.0)]
+                a = (
+                    rules["pre"]
+                    .set_index(["arm", "detector", "config", "budget"])
+                    .loc[(arm, d, cfg, 3.0)]
+                )
+                b = (
+                    rules["dir"]
+                    .set_index(["arm", "detector", "config", "budget"])
+                    .loc[(arm, d, cfg, 3.0)]
+                )
                 if cfg == "none":
                     cells.append(f"{pp(a.recall, False)} / {pp(b.recall, False)}")
                 else:
@@ -246,26 +401,50 @@ def main() -> None:
     (GEN / "tab_gates.tex").write_text("\n".join(T) + "\n", encoding="utf-8")
 
     # ---- H3 table
-    T = ["% Generated by scripts/m5_paper_assets.py. Do not edit.",
-         "\\begin{tabular}{lrrrr}", "\\toprule",
-         " & \\multicolumn{2}{c}{No gates} & \\multicolumn{2}{c}{All four gates} \\\\",
-         "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}",
-         "Detector & Pre-reg. & Dir.-aware & Pre-reg. & Dir.-aware \\\\", "\\midrule"]
+    T = [
+        "% Generated by scripts/m5_paper_assets.py. Do not edit.",
+        "\\begin{tabular}{lrrrrrr}",
+        "\\toprule",
+        " & \\multicolumn{2}{c}{No gates} & \\multicolumn{2}{c}{Drop-only} & \\multicolumn{2}{c}{All four gates} \\\\",
+        "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}",
+        "Detector & Primary & Signed & Primary & Signed & Primary & Signed \\\\",
+        "\\midrule",
+    ]
     for d in DETS:
-        T.append(f"{DET_TEX[d]} & " + " & ".join(V[f"h3.{rule}.{cfg}.{d}.recall"]
-                                                  for cfg in ("none", "all") for rule in ("pre", "dir")) + " \\\\")
+        T.append(
+            f"{DET_TEX[d]} & "
+            + " & ".join(
+                V[f"h3.{rule}.{cfg}.{d}.recall"]
+                for cfg in ("none", "G2", "all")
+                for rule in ("pre", "dir")
+            )
+            + " \\\\"
+        )
     T += ["\\bottomrule", "\\end{tabular}"]
     (GEN / "tab_h3.tex").write_text("\n".join(T) + "\n", encoding="utf-8")
 
     # ---- GA4 table (B = 3)
     gd = [d for d in DETS if d != "sarima"]
-    T = ["% Generated by scripts/m5_paper_assets.py. Do not edit.",
-         "\\begin{tabular}{l" + "r" * len(gd) + "}", "\\toprule",
-         "Configuration & " + " & ".join(DET_TEX[d] for d in gd) + " \\\\"]
-    for reg, title in (("low_count", "Low-count segments"), ("high_volume", "High-volume segments")):
-        T += ["\\midrule", f"\\multicolumn{{{len(gd) + 1}}}{{l}}{{\\textit{{{title} ({V[f'ga4.{reg}.n']})}}}} \\\\"]
+    T = [
+        "% Generated by scripts/m5_paper_assets.py. Do not edit.",
+        "\\begin{tabular}{l" + "r" * len(gd) + "}",
+        "\\toprule",
+        "Configuration & " + " & ".join(DET_TEX[d] for d in gd) + " \\\\",
+    ]
+    for reg, title in (
+        ("low_count", "Low-count segments"),
+        ("high_volume", "High-volume segments"),
+    ):
+        T += [
+            "\\midrule",
+            f"\\multicolumn{{{len(gd) + 1}}}{{l}}{{\\textit{{{title} ({V[f'ga4.{reg}.n']})}}}} \\\\",
+        ]
         for cfg in ("none", "G2", "G4", "all"):
-            T.append(f"{CFG_TEX[cfg]} & " + " & ".join(V[f"ga4.{reg}.{d}.{cfg}.B3.rate"] for d in gd) + " \\\\")
+            T.append(
+                f"{CFG_TEX[cfg]} & "
+                + " & ".join(V[f"ga4.{reg}.{d}.{cfg}.B3.rate"] for d in gd)
+                + " \\\\"
+            )
     T += ["\\bottomrule", "\\end{tabular}"]
     (GEN / "tab_ga4.tex").write_text("\n".join(T) + "\n", encoding="utf-8")
 
@@ -273,20 +452,59 @@ def main() -> None:
     for rule, g in rules.items():
         for arm in ARM:
             for b in (3.0, 1.0):
-                s = g[(g.arm == arm) & (g.budget == b)].set_index(["config", "detector"])
-                T = ["% Generated by scripts/m5_paper_assets.py. Do not edit.",
-                     "\\begin{tabular}{l" + "c" * len(DETS) + "}", "\\toprule",
-                     "Config. & " + " & ".join(DET_TEX[d] for d in DETS) + " \\\\", "\\midrule"]
-                for cfg in ("none", "G1", "G2", "G3", "G4", "all", "all-G1", "all-G2", "all-G3", "all-G4", "value", "time"):
+                s = g[(g.arm == arm) & (g.budget == b)].set_index(
+                    ["config", "detector"]
+                )
+                T = [
+                    "% Generated by scripts/m5_paper_assets.py. Do not edit.",
+                    "\\begin{tabular}{l" + "c" * len(DETS) + "}",
+                    "\\toprule",
+                    "Config. & " + " & ".join(DET_TEX[d] for d in DETS) + " \\\\",
+                    "\\midrule",
+                ]
+                for cfg in (
+                    "none",
+                    "G1",
+                    "G2",
+                    "G3",
+                    "G4",
+                    "all",
+                    "all-G1",
+                    "all-G2",
+                    "all-G3",
+                    "all-G4",
+                    "value",
+                    "time",
+                ):
                     if cfg == "none":
-                        T.append("none & " + " & ".join(pp(s.loc[(cfg, d)].recall, False) for d in DETS) + " \\\\[2pt]")
+                        T.append(
+                            "none & "
+                            + " & ".join(
+                                pp(s.loc[(cfg, d)].recall, False) for d in DETS
+                            )
+                            + " \\\\[2pt]"
+                        )
                         continue
-                    gains = [f"{pp(s.loc[(cfg, d)].gain)}{'$^{*}$' if s.loc[(cfg, d)].p_holm < 0.05 else ''}" for d in DETS]
-                    cis = [f"{{\\tiny [{pp(s.loc[(cfg, d)].gain_lo)}, {pp(s.loc[(cfg, d)].gain_hi)}]}}" for d in DETS]
-                    T.append(f"{cfg} & " + " & ".join(gains) + " \\\\[-2pt]")   # estimate row
-                    T.append(" & " + " & ".join(cis) + " \\\\[2pt]")            # its 95% CI, directly below
+                    gains = [
+                        f"{pp(s.loc[(cfg, d)].gain)}{'$^{*}$' if s.loc[(cfg, d)].p_holm < 0.05 else ''}"
+                        for d in DETS
+                    ]
+                    cis = [
+                        f"{{\\tiny [{pp(s.loc[(cfg, d)].gain_lo)}, {pp(s.loc[(cfg, d)].gain_hi)}]}}"
+                        for d in DETS
+                    ]
+                    T.append(
+                        f"{cfg} & " + " & ".join(gains) + " \\\\[-2pt]"
+                    )  # estimate row
+                    T.append(
+                        " & " + " & ".join(cis) + " \\\\[2pt]"
+                    )  # its 95% CI, directly below
                 T += ["\\bottomrule", "\\end{tabular}"]
-                (GEN / f"tab_full_{rule}_{ARM[arm]}_B{b:g}.tex").write_text("\n".join(T) + "\n", encoding="utf-8")
+                if arm == "high_main" and b == 1:
+                    T[3] = T[3].replace("CUSUM", r"CUSUM$^{\dagger}$")
+                (GEN / f"tab_full_{rule}_{ARM[arm]}_B{b:g}.tex").write_text(
+                    "\n".join(T) + "\n", encoding="utf-8"
+                )
     print(f"wrote {len(V)} numbers and tables to {GEN}")
 
 

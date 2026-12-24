@@ -7,14 +7,24 @@ Two series families are built:
 """
 from __future__ import annotations
 
+import hashlib
+import os
 import zipfile
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-RAW_ZIP = Path(__file__).resolve().parents[2] / "data" / "raw" / "m5" / "m5-forecasting-accuracy.zip"
+DATA = Path(os.environ.get("GATES_DATA_DIR", Path(__file__).resolve().parents[2] / "data"))
+RAW_ZIP = DATA / "raw" / "m5" / "m5-forecasting-accuracy.zip"
 EXPECTED_SHA256 = "0349ba38a2efd30d0f5acc6394c1110e140e1a990c650d7b5ca44c5b25dd12f5"
+
+
+def verify_archive(path: Path) -> None:
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if digest != EXPECTED_SHA256:
+        raise ValueError(f"M5 SHA-256 mismatch for {path}: {digest}")
 
 
 def _read(name: str) -> pd.DataFrame:
@@ -24,6 +34,7 @@ def _read(name: str) -> pd.DataFrame:
 
 def load_item_store() -> tuple[pd.DataFrame, pd.DatetimeIndex]:
     """Return (sales, dates). `sales` has one row per item-store and one column per day."""
+    verify_archive(RAW_ZIP)
     sales = _read("sales_train_evaluation.csv")
     cal = _read("calendar.csv")
     day_cols = [c for c in sales.columns if c.startswith("d_")]

@@ -9,7 +9,7 @@
 | renz2023 | arXiv 2308.12925 | OK: 'Low-count Time Series Anomaly Detection', first author Philipp Renz |
 | yu2026 | arXiv 2601.14912 | OK: 'AlertGuardian: Intelligent Alert Life-Cycle Management for Large-scale Cloud Systems', first author Guangba Yu |
 | blakely2026 | arXiv 2610.38786 | OK: 'Adversarial Process Disturbances at a Deployable Alarm Budget: Detector Evaluation on a Simulator and a Real Plant', first author Benjamin Blakely |
-| lyu2026 | arXiv 2607.11969 | OK: 'Did We Actually Fix It? An Independent Adversarial Stress-Test of Post-Point-Adjustment Evaluation Metrics for Time-Series Anomaly Detection', first author Zongye Lyu |
+| lyu2026 | arXiv 2607.11969v1 | OK: 'Did We Actually Fix It? An Independent Adversarial Stress-Test of Post-Point-Adjustment Evaluation Metrics for Time-Series Anomaly Detection', first author Zongye Lyu |
 | izadi2009 | CrossRef search -> DOI 10.3182/20090630-4-es-2003.00108 | OK: matched 'A Framework for Optimal Design of Alarm Systems' (sim 1.00), authors Izadi, Shah, Shook, Kondaveeti, Chen |
 | adnan2011 | CrossRef search -> DOI 10.1016/j.jprocont.2011.06.019 | OK: matched 'On expected detection delays for alarm systems with deadbands and delay-timers' (sim 1.00), authors Adnan, Izadi, Chen |
 | gyasi2022 | CrossRef search -> DOI 10.1016/j.psep.2022.05.006 | OK: matched 'Design of serial alarm systems based on deadbands and delay timers for removing false alarms' (sim 1.00), authors Gyasi, Wang |
